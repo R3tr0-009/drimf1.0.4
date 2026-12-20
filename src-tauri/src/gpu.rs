@@ -29,7 +29,7 @@ $ram = if ($os -and $os.TotalVisibleMemorySize -gt 0) {
             .creation_flags(CREATE_NO_WINDOW)
             .output()
         {
-            let raw = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
             let mut parts = raw.split('|');
             let c = parts.next().unwrap_or("").trim();
             let g = parts.next().unwrap_or("").trim();
