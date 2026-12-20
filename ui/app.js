@@ -7,7 +7,7 @@ const state = {
   icon_preset: "drimf_pulse",
   auto_open_search_tabs: false,
   ai_endpoint: "http://127.0.0.1:11434/api/generate",
-  tabs: [{ title: "Новая вкладка", url: "about:blank" }],
+  tabs: [{ title: "Новая вкладка", url: "drimf://home", query: "" }],
   active_tab: 0,
   account: { username: "", email: "", logged_in: false },
   passwords: [],
@@ -24,7 +24,7 @@ const els = {
   address: document.getElementById("address"),
   engine: document.getElementById("engine"),
   theme: document.getElementById("theme"),
-  frame: document.getElementById("frame"),
+  results: document.getElementById("results"),
   status: document.getElementById("status"),
   accountLabel: document.getElementById("account-label"),
   brandReveal: document.getElementById("brand-reveal"),
@@ -53,20 +53,29 @@ function applyTheme(theme) {
   setTimeout(() => els.brandReveal.classList.add("visible"), 3000);
 }
 
-function buildUrl(raw) {
-  const val = raw.trim();
-  if (!val) return "about:blank";
-  if (/^https?:\/\//i.test(val)) return val;
-  if (val.includes(".") && !val.includes(" ")) return `https://${val}`;
-  const q = encodeURIComponent(val);
-  if (state.engine === "drimf") return `https://drimf.local/search?q=${q}`;
-  if (state.engine === "yandex") return `https://ya.ru/search/?text=${q}`;
-  if (state.engine === "google") return `https://www.google.com/search?q=${q}`;
+function searchUrl(engine, query) {
+  const q = encodeURIComponent(query);
+  if (engine === "yandex") return `https://ya.ru/search/?text=${q}`;
+  if (engine === "google") return `https://www.google.com/search?q=${q}`;
   return `https://duckduckgo.com/?q=${q}`;
 }
 
+async function openExternal(url) {
+  if (invoke) {
+    try {
+      await invoke("open_url", { url });
+      setStatus(`Открыто: ${url}`);
+      return;
+    } catch (e) {
+      setStatus(`Ошибка открытия: ${e}`);
+      return;
+    }
+  }
+  window.open(url, "_blank");
+}
+
 function recordHistory(url, title = url) {
-  if (!url || url === "about:blank") return;
+  if (!url || url === "drimf://home") return;
   state.history.unshift({
     title,
     url,
@@ -75,13 +84,80 @@ function recordHistory(url, title = url) {
   state.history = state.history.slice(0, 200);
 }
 
+function renderLocalSearch(query) {
+  els.results.innerHTML = "";
+  const q = (query || "").trim().toLowerCase();
+
+  if (!q) {
+    const info = document.createElement("div");
+    info.className = "drawer-item";
+    info.innerHTML = "<span>Введи запрос сверху и нажми <b>Перейти</b> или Enter.</span>";
+    els.results.appendChild(info);
+    return;
+  }
+
+  const hits = [];
+  state.bookmarks.forEach((b) => {
+    if ((b.title || "").toLowerCase().includes(q) || (b.url || "").toLowerCase().includes(q)) {
+      hits.push({ kind: "Закладка", title: b.title || b.url, url: b.url });
+    }
+  });
+  state.history.forEach((h) => {
+    if ((h.title || "").toLowerCase().includes(q) || (h.url || "").toLowerCase().includes(q)) {
+      hits.push({ kind: "История", title: h.title || h.url, url: h.url });
+    }
+  });
+  state.passwords.forEach((p) => {
+    if ((p.site || "").toLowerCase().includes(q) || (p.login || "").toLowerCase().includes(q)) {
+      const siteUrl = p.site.startsWith("http") ? p.site : `https://${p.site}`;
+      hits.push({ kind: "Пароль", title: `${p.site} (${p.login})`, url: siteUrl });
+    }
+  });
+
+  const webCard = document.createElement("div");
+  webCard.className = "drawer-item";
+  webCard.innerHTML = `<span>Искать «<b>${query}</b>» в сети:</span>`;
+  ["google", "yandex", "duckduckgo"].forEach((eng) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = eng === "yandex" ? "Яндекс" : eng === "google" ? "Google" : "DuckDuckGo";
+    btn.onclick = () => {
+      const url = searchUrl(eng, query);
+      recordHistory(url, `${btn.textContent}: ${query}`);
+      openExternal(url);
+    };
+    webCard.appendChild(btn);
+  });
+  els.results.appendChild(webCard);
+
+  if (!hits.length) {
+    const empty = document.createElement("div");
+    empty.className = "drawer-item";
+    empty.textContent = `В локальной базе Drimf по запросу «${query}» совпадений нет.`;
+    els.results.appendChild(empty);
+    return;
+  }
+
+  hits.forEach((item) => {
+    const row = document.createElement("div");
+    row.className = "drawer-item";
+    row.innerHTML = `<div><strong>[${item.kind}]</strong> ${item.title}</div>`;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "Открыть";
+    btn.onclick = () => openExternal(item.url);
+    row.appendChild(btn);
+    els.results.appendChild(row);
+  });
+}
+
 function renderTabs() {
   els.tabs.innerHTML = "";
   state.tabs.forEach((tab, idx) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `tab ${idx === state.active_tab ? "active" : ""}`;
-    btn.textContent = tab.title || tab.url || "Вкладка";
+    btn.textContent = tab.title || "Вкладка";
     btn.onclick = () => {
       state.active_tab = idx;
       syncActiveTab();
@@ -92,9 +168,9 @@ function renderTabs() {
 
 function syncActiveTab() {
   const cur = state.tabs[state.active_tab] || state.tabs[0];
-  els.address.value = cur.url === "about:blank" ? "" : cur.url;
-  els.frame.src = cur.url;
+  els.address.value = cur.query || (cur.url === "drimf://home" ? "" : cur.url);
   renderTabs();
+  renderLocalSearch(cur.query || "");
 }
 
 async function saveState(toast = "Сохранено") {
@@ -105,10 +181,39 @@ async function saveState(toast = "Сохранено") {
   setStatus(toast);
 }
 
+async function handleGo() {
+  const raw = els.address.value.trim();
+  if (!raw) return;
+
+  const isUrl = /^https?:\/\//i.test(raw) || (raw.includes(".") && !raw.includes(" "));
+  if (isUrl) {
+    const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    state.tabs[state.active_tab] = { title: raw, url, query: raw };
+    recordHistory(url, raw);
+    syncActiveTab();
+    await saveState("Сохранено");
+    await openExternal(url);
+    return;
+  }
+
+  if (state.engine === "drimf") {
+    state.tabs[state.active_tab] = { title: `Drimf: ${raw}`, url: "drimf://search", query: raw };
+    syncActiveTab();
+    setStatus(`Поиск по базе Drimf: ${raw}`);
+    return;
+  }
+
+  const url = searchUrl(state.engine, raw);
+  state.tabs[state.active_tab] = { title: raw, url, query: raw };
+  recordHistory(url, raw);
+  syncActiveTab();
+  await saveState("Сохранено");
+  await openExternal(url);
+}
+
 async function sendAiPrompt(prompt) {
   const endpoint = (state.ai_endpoint || "").trim();
   if (!endpoint) return "Не указан адрес провайдера Drimf AI.";
-
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
@@ -129,10 +234,7 @@ async function sendAiPrompt(prompt) {
   } catch (err) {
     const msg = String(err?.cause?.code || err?.message || err);
     if (msg.includes("10061") || msg.includes("ECONNREFUSED") || msg.includes("Failed to fetch")) {
-      return `Локальный сервер AI не запущен (${endpoint}). Запусти его или проверь порт.`;
-    }
-    if (err?.name === "AbortError") {
-      return `Таймаут ответа от ${endpoint}.`;
+      return `Локальный сервер AI не запущен (${endpoint}).`;
     }
     return `Ошибка запроса к AI: ${msg}`;
   } finally {
@@ -156,10 +258,7 @@ function openDrawer(mode) {
       row.innerHTML = `<span>${bm.title || bm.url}</span>`;
       const openBtn = document.createElement("button");
       openBtn.textContent = "Открыть";
-      openBtn.onclick = () => {
-        state.tabs[state.active_tab] = { title: bm.title || bm.url, url: bm.url };
-        syncActiveTab();
-      };
+      openBtn.onclick = () => openExternal(bm.url);
       const delBtn = document.createElement("button");
       delBtn.textContent = "✕";
       delBtn.onclick = () => {
@@ -187,10 +286,7 @@ function openDrawer(mode) {
       row.innerHTML = `<div><div>${item.title}</div><small>${item.visited_at}</small></div>`;
       const openBtn = document.createElement("button");
       openBtn.textContent = "Открыть";
-      openBtn.onclick = () => {
-        state.tabs[state.active_tab] = { title: item.title, url: item.url };
-        syncActiveTab();
-      };
+      openBtn.onclick = () => openExternal(item.url);
       row.appendChild(openBtn);
       els.drawerBody.appendChild(row);
     });
@@ -200,15 +296,8 @@ function openDrawer(mode) {
     els.drawerTitle.textContent = "Менеджер паролей";
     const form = document.createElement("div");
     form.className = "drawer-form";
-    const curHost = (() => {
-      try {
-        return new URL(state.tabs[state.active_tab]?.url || "").hostname;
-      } catch {
-        return "";
-      }
-    })();
     form.innerHTML = `
-      <input id="pw-site" placeholder="Сайт" value="${curHost}" />
+      <input id="pw-site" placeholder="Сайт" />
       <input id="pw-login" placeholder="Логин" />
       <input id="pw-secret" type="password" placeholder="Пароль" />
       <button id="pw-save" type="button">Сохранить пароль</button>
@@ -251,9 +340,7 @@ function openDrawer(mode) {
     const endpointInput = document.createElement("input");
     endpointInput.value = state.ai_endpoint || "";
     endpointInput.placeholder = "http://127.0.0.1:11434/api/generate";
-    endpointInput.onchange = () => {
-      state.ai_endpoint = endpointInput.value.trim();
-    };
+    endpointInput.onchange = () => { state.ai_endpoint = endpointInput.value.trim(); };
 
     const log = document.createElement("div");
     log.className = "ai-log";
@@ -320,7 +407,9 @@ function bindWindowControls() {
     else win?.toggleMaximize();
   };
   document.getElementById("win-close").onclick = async () => {
-    await saveState("Сохранено при выходе");
+    try {
+      await saveState("Сохранено при выходе");
+    } catch {}
     if (invoke) await invoke("win_close");
     else win?.close();
   };
@@ -329,14 +418,10 @@ function bindWindowControls() {
 async function loadState() {
   let loaded = null;
   if (invoke) {
-    try {
-      loaded = await invoke("get_state");
-    } catch {}
+    try { loaded = await invoke("get_state"); } catch {}
   }
   if (!loaded) {
-    try {
-      loaded = JSON.parse(localStorage.getItem("drimf_state_fallback") || "null");
-    } catch {}
+    try { loaded = JSON.parse(localStorage.getItem("drimf_state_fallback") || "null"); } catch {}
   }
   if (loaded && Array.isArray(loaded.tabs) && loaded.tabs.length) {
     Object.assign(state, loaded);
@@ -351,29 +436,23 @@ async function loadState() {
 }
 
 document.getElementById("btn-new-tab").onclick = () => {
-  state.tabs.push({ title: "Новая вкладка", url: "about:blank" });
+  state.tabs.push({ title: "Новая вкладка", url: "drimf://home", query: "" });
   state.active_tab = state.tabs.length - 1;
   syncActiveTab();
 };
 
-document.getElementById("btn-go").onclick = () => {
-  const url = buildUrl(els.address.value);
-  state.tabs[state.active_tab] = { title: url, url };
-  recordHistory(url);
-  syncActiveTab();
+document.getElementById("btn-go").onclick = handleGo;
+els.address.onkeydown = (e) => { if (e.key === "Enter") handleGo(); };
+els.engine.onchange = () => {
+  state.engine = els.engine.value;
+  renderLocalSearch(els.address.value);
 };
-
-els.address.onkeydown = (e) => {
-  if (e.key === "Enter") document.getElementById("btn-go").click();
-};
-
-els.engine.onchange = () => { state.engine = els.engine.value; };
 els.theme.onchange = () => { applyTheme(els.theme.value); };
 document.getElementById("btn-save").onclick = () => saveState("Состояние сохранено");
 
 document.getElementById("btn-bookmark-add").onclick = () => {
   const cur = state.tabs[state.active_tab];
-  if (!cur?.url || cur.url === "about:blank") return;
+  if (!cur?.url || cur.url.startsWith("drimf://")) return;
   if (!state.bookmarks.some((b) => b.url === cur.url)) {
     state.bookmarks.unshift({ title: cur.title || cur.url, url: cur.url });
   }
@@ -388,8 +467,7 @@ document.getElementById("drawer-close").onclick = () => els.drawer.classList.add
 
 document.getElementById("btn-auth").onclick = async () => {
   const authUrl = invoke ? await invoke("get_auth_url") : "http://127.0.0.1:38471";
-  state.tabs[state.active_tab] = { title: "Drimf Auth", url: authUrl };
-  syncActiveTab();
+  await openExternal(authUrl);
 };
 
 els.hwBtn.onclick = () => setHwOverlay(els.hwOverlay.classList.contains("hidden"));
