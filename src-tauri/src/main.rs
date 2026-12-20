@@ -6,7 +6,10 @@ mod state;
 
 use auth_sidecar::{resolve_auth_script, AuthSidecar};
 use state::{load_state, save_state_to_disk, Account, BrowserState};
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
+use std::process::Command;
 use std::sync::Mutex;
 use tauri::{Manager, State};
 
@@ -45,6 +48,32 @@ fn get_auth_url(auth: State<AuthState>) -> String {
 #[tauri::command]
 fn get_system_stats() -> gpu::SystemStats {
     gpu::read_system_stats()
+}
+
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    let target = url.trim();
+    if !(target.starts_with("http://") || target.starts_with("https://")) {
+        return Err("Неподдерживаемый адрес".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let escaped = target.replace('&', "^&");
+        Command::new("cmd")
+            .args(["/C", "start", "", &escaped])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Command::new("xdg-open")
+            .arg(target)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -87,6 +116,7 @@ fn main() {
             sign_in_local,
             get_auth_url,
             get_system_stats,
+            open_url,
             win_minimize,
             win_toggle_maximize,
             win_close
