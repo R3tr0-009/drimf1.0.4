@@ -35,7 +35,7 @@
       <option value="yandex">Яндекс</option>
       <option value="google">Google</option>
     </select>
-    <input id="address" type="text" placeholder="Введите адрес или запрос..." />
+    <input id="address" type="text" placeholder="Введите запрос или сайт (например, youtube.com)..." />
     <button id="btn-go" type="button">Перейти</button>
     <button id="btn-bookmark-add" type="button" title="В закладки">★</button>
     <button id="btn-bookmarks" type="button">Закладки</button>
@@ -51,8 +51,13 @@
   </section>
 
   <main class="viewport">
+    <div id="home-view" class="home-view">
+      <h1>Drimf Browser</h1>
+      <p class="home-sub">Поиск по локальной базе Drimf (закладки, история, пароли) или быстрый переход в Google / Яндекс / DuckDuckGo.</p>
+      <div id="results" class="results"></div>
+    </div>
+
     <div id="brand-reveal" class="brand-reveal">DRIMF BROWSER</div>
-    <iframe id="frame" src="about:blank"></iframe>
 
     <aside id="drawer" class="drawer hidden">
       <div class="drawer-head">
