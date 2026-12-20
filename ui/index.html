@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drimf Browser</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="titlebar" data-tauri-drag-region>
+    <div class="titlebar-left" data-tauri-drag-region>
+      <span class="app-title">Drimf Browser</span>
+    </div>
+    <div class="titlebar-center">
+      <button id="btn-hw-overlay" class="hw-toggle" type="button" title="Загрузка CPU / GPU / RAM">
+        📊 ПК
+      </button>
+    </div>
+    <div class="win-controls">
+      <button id="win-min" type="button" title="Свернуть">—</button>
+      <button id="win-max" type="button" title="Развернуть">▢</button>
+      <button id="win-close" type="button" title="Закрыть">✕</button>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="tabs" id="tabs"></div>
+    <button id="btn-new-tab" type="button" title="Новая вкладка">+</button>
+  </header>
+
+  <section class="nav">
+    <select id="engine">
+      <option value="duckduckgo">DuckDuckGo</option>
+      <option value="yandex">Яндекс</option>
+      <option value="google">Google</option>
+    </select>
+    <input id="address" type="text" placeholder="Введите адрес или запрос..." />
+    <button id="btn-go" type="button">Перейти</button>
+    <button id="btn-bookmark-add" type="button" title="В закладки">★</button>
+    <button id="btn-bookmarks" type="button">Закладки</button>
+    <button id="btn-history" type="button">История</button>
+    <button id="btn-passwords" type="button">Пароли</button>
+    <button id="btn-ai" type="button">Drimf AI</button>
+    <select id="theme">
+      <option value="dark">Чёрная</option>
+      <option value="light">Белая</option>
+    </select>
+    <button id="btn-save" type="button">Сохранить</button>
+    <button id="btn-auth" type="button">Аккаунт</button>
+  </section>
+
+  <main class="viewport">
+    <div id="brand-reveal" class="brand-reveal">DRIMF BROWSER</div>
+    <iframe id="frame" src="about:blank"></iframe>
+
+    <aside id="drawer" class="drawer hidden">
+      <div class="drawer-head">
+        <strong id="drawer-title">Панель</strong>
+        <button id="drawer-close" type="button">✕</button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </aside>
+  </main>
+
+  <div id="hw-overlay" class="hw-overlay hidden" role="dialog" aria-label="Характеристики ПК">
+    <div class="hw-head">
+      <strong>Нагрузка ПК</strong>
+      <button id="hw-close" type="button">✕</button>
+    </div>
+    <div class="hw-grid">
+      <div class="hw-card"><span>CPU</span><strong id="stat-cpu">—</strong></div>
+      <div class="hw-card"><span>GPU</span><strong id="stat-gpu">—</strong></div>
+      <div class="hw-card"><span>RAM</span><strong id="stat-ram">—</strong></div>
+    </div>
+  </div>
+
+  <footer class="statusbar">
+    <span id="status">Готово</span>
+    <span id="account-label">Не выполнен вход</span>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
