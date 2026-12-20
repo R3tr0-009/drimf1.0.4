@@ -3,7 +3,7 @@ const getCurrentWindow = window.__TAURI__?.window?.getCurrentWindow;
 
 const state = {
   theme: "dark",
-  engine: "duckduckgo",
+  engine: "drimf",
   icon_preset: "drimf_pulse",
   auto_open_search_tabs: false,
   ai_endpoint: "http://127.0.0.1:11434/api/generate",
@@ -59,6 +59,7 @@ function buildUrl(raw) {
   if (/^https?:\/\//i.test(val)) return val;
   if (val.includes(".") && !val.includes(" ")) return `https://${val}`;
   const q = encodeURIComponent(val);
+  if (state.engine === "drimf") return `https://drimf.local/search?q=${q}`;
   if (state.engine === "yandex") return `https://ya.ru/search/?text=${q}`;
   if (state.engine === "google") return `https://www.google.com/search?q=${q}`;
   return `https://duckduckgo.com/?q=${q}`;
@@ -310,11 +311,18 @@ function setHwOverlay(open) {
 
 function bindWindowControls() {
   const win = getCurrentWindow ? getCurrentWindow() : null;
-  document.getElementById("win-min").onclick = () => win?.minimize();
-  document.getElementById("win-max").onclick = () => win?.toggleMaximize();
+  document.getElementById("win-min").onclick = async () => {
+    if (invoke) await invoke("win_minimize");
+    else win?.minimize();
+  };
+  document.getElementById("win-max").onclick = async () => {
+    if (invoke) await invoke("win_toggle_maximize");
+    else win?.toggleMaximize();
+  };
   document.getElementById("win-close").onclick = async () => {
     await saveState("Сохранено при выходе");
-    win?.close();
+    if (invoke) await invoke("win_close");
+    else win?.close();
   };
 }
 
@@ -334,7 +342,7 @@ async function loadState() {
     Object.assign(state, loaded);
   }
   state.active_tab = Math.min(state.active_tab || 0, state.tabs.length - 1);
-  els.engine.value = state.engine || "duckduckgo";
+  els.engine.value = state.engine || "drimf";
   applyTheme(state.theme || "dark");
   els.accountLabel.textContent = state.account?.logged_in
     ? `Аккаунт: ${state.account.username}`
