@@ -47,6 +47,25 @@ fn get_system_stats() -> gpu::SystemStats {
     gpu::read_system_stats()
 }
 
+#[tauri::command]
+fn win_minimize(window: tauri::Window) {
+    let _ = window.minimize();
+}
+
+#[tauri::command]
+fn win_toggle_maximize(window: tauri::Window) {
+    if window.is_maximized().unwrap_or(false) {
+        let _ = window.unmaximize();
+    } else {
+        let _ = window.maximize();
+    }
+}
+
+#[tauri::command]
+fn win_close(window: tauri::Window) {
+    let _ = window.close();
+}
+
 fn main() {
     let initial = load_state();
     let appdata = std::env::var_os("APPDATA")
@@ -67,7 +86,10 @@ fn main() {
             save_all,
             sign_in_local,
             get_auth_url,
-            get_system_stats
+            get_system_stats,
+            win_minimize,
+            win_toggle_maximize,
+            win_close
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } = event {
